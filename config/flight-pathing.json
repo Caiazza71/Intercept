@@ -1,0 +1,16 @@
+{
+  "direct-path": {},
+  "top-down-attack": {
+    "climb_altitude_m": 400.0,
+    "max_climb_rate_m_s": 40.0,
+    "dive_horizontal_range_m": 350.0,
+    "altitude_tolerance_m": 15.0
+  },
+  "ground-follow": {
+    "ground_altitude_m": 0.0,
+    "cruise_height_m": 50.0,
+    "descent_start_range_m": 300.0,
+    "max_altitude_change_rate_m_s": 30.0,
+    "altitude_hold_gain_s_inv": 0.5
+  }
+}

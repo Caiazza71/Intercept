@@ -1,0 +1,11 @@
+:root { color-scheme: dark; font-family: Georgia, serif; background: #0b1c25; color: #e8eee9; }
+* { box-sizing: border-box; } body { margin: 0; min-height: 100vh; display: grid; grid-template-rows: 44px 1fr 30px; }
+header, footer { display:flex; align-items:center; gap:18px; padding:0 16px; background:#17313c; }
+header strong { color:#f2bd4b; letter-spacing:.04em; } #status { color:#a7bbc2; font-size:.9rem; }
+main { display:grid; grid-template-columns:1fr 230px; min-height:0; }
+canvas { width:100%; height:100%; background:#0b1c25; touch-action:none; }
+aside { padding:16px; background:#10212b; border-left:1px solid #35535f; font-size:.9rem; }
+h2 { margin:0 0 8px; font-size:.85rem; text-transform:uppercase; color:#a7bbc2; letter-spacing:.08em; }
+#details, #events { margin-bottom:24px; line-height:1.6; white-space:pre-line; }
+footer { color:#a7bbc2; font-size:.82rem; }
+@media (max-width:700px) { main { grid-template-columns:1fr; grid-template-rows:1fr auto; } aside { border-left:0; border-top:1px solid #35535f; } canvas { min-height:60vh; } }

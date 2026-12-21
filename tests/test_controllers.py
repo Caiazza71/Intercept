@@ -2,6 +2,7 @@ import unittest
 
 from controllers import create_controller
 from controllers.base import Sensor
+from controllers.ground_follow import desired_velocity
 
 
 def sensor():
@@ -20,6 +21,26 @@ class ControllerTests(unittest.TestCase):
         command = create_controller("rk4").command_for(sensor())
         self.assertEqual(command.source, "rk4")
         self.assertEqual(len(command.acceleration_m_s2), 3)
+
+    def test_rk4_aim_point_leads_a_lateral_target(self):
+        controller = create_controller("rk4")
+        aim = controller.aim_point(sensor())
+        self.assertGreater(aim[1], sensor().target_position_m[1])
+
+    def test_ground_follow_changes_altitude_at_configured_rate_while_advancing(self):
+        profile = {
+            "ground_altitude_m": 0,
+            "cruise_height_m": 150,
+            "descent_start_range_m": 300,
+            "max_altitude_change_rate_m_s": 30,
+            "altitude_hold_gain_s_inv": .5,
+        }
+        climbing = desired_velocity((0, 0, 0), (1000, 0, 0), 100, profile, .1)
+        descending = desired_velocity((900, 0, 150), (1000, 0, 0), 100, profile, .1)
+        self.assertEqual(climbing[2], 30)
+        self.assertGreater(climbing[0], 0)
+        self.assertEqual(descending[2], -30)
+        self.assertGreater(descending[0], 0)
 
 
 if __name__ == "__main__":

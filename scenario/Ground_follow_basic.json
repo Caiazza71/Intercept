@@ -1,0 +1,65 @@
+{
+  "name": "3D Waypoint Pursuit",
+  "dt_s": 0.05,
+  "seed": 0,
+  "max_time_s": 45.0,
+  "hit_radius_m": 20.0,
+  "sensors": {
+    "static": [
+    {
+      "source_id": "ground-radar",
+      "type": "ground_radar",
+      "position_m": [0.0, 0.0, 100.0],
+      "range_m": 1000.0,
+      "position_noise_std_m": 8.0,
+      "velocity_noise_std_m_s": 1.5,
+      "latency_s": 0.05
+    }
+    ],
+    "dynamic": []
+  },
+  "entities": [
+  {
+    "id": "001",
+    "title": "Pursuer",
+    "designation": "friendly",
+    "program": "pursuer",
+    "position_m": [0.0, 0.0, 35.0],
+    "speed_m_s": 120.0,
+    "max_accel_m_s2": 25.0,
+    "max_slowdown_m_s2": 30.0,
+    "launch_on_detection": true,
+    "controller": {
+      "type": "rk4",
+      "parameters": {}
+    },
+    "sensors": [
+      {
+        "id": "local-seeker",
+        "type": "seeker",
+        "range_m": 200.0,
+        "field_of_view_deg": 25.0,
+        "slew_limit_deg": 12.5
+      }
+    ]
+  },
+  {
+    "id": "002",
+    "title": "Target",
+    "designation": "foe",
+    "program": "target",
+    "position_m": [1500.0, 400.0, 200.0],
+    "speed_m_s": 70.0,
+    "max_accel_m_s2": 20.0,
+    "max_slowdown_m_s2": 20.0,
+    "final_target_m": [100.0, 100.0, 0.0],
+    "controller": {
+      "type": "ground-follow",
+      "parameters": {
+        "flight_pathing_profile": "ground-follow"
+      }
+    },
+    "sensors": []
+  }
+  ]
+}

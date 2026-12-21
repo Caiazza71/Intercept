@@ -27,6 +27,9 @@ the viewer:
 python -m simhost --mode realtime
 ```
 
+The browser viewer is served by the host at `http://127.0.0.1:50203/`.
+The existing Tk viewer remains available as the lightweight debug client.
+
 The realtime host waits for the viewer to connect, then remains paused until
 you select **Play**. Batch mode starts immediately without requiring a viewer,
 which makes it suitable for automated or headless testing.

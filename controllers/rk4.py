@@ -1,13 +1,6 @@
 """RK4 integration primitive available to controller implementations."""
 
-
-def add(first, second):
-    return tuple(a + b for a, b in zip(first, second))
-
-
-def scale(vector, factor):
-    return tuple(value * factor for value in vector)
-
+from controllers.base import add, scale
 
 def step(position, velocity, acceleration, dt_s):
     """Integrate a constant acceleration command with a fourth-order RK4 step."""

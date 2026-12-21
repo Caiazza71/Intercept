@@ -1,3 +1,0 @@
-sequence,time_s,pursuer_x_m,pursuer_y_m,pursuer_z_m,pursuer_vx_m_s,pursuer_vy_m_s,pursuer_vz_m_s,target_x_m,target_y_m,target_z_m,target_vx_m_s,target_vy_m_s,target_vz_m_s,target_waypoint_index,status
-0,0.0,0,0,0,20.0,0.0,0.0,50,0,0,-9.284766908852594,0.0,3.713906763541037,0,running
-1,0.1,1.9883432452793706,0.0,0.12445529345665891,19.766864905587415,0.0,2.489105869133178,49.07152330911474,0.0,0.3713906763541037,-9.284766908852594,0.0,3.713906763541037,0,running

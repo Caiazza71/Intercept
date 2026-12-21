@@ -9,6 +9,7 @@ import threading
 import time
 import tkinter as tk
 from tkinter import filedialog, messagebox
+from simhost.replay import load_state_records
 
 
 PURSUER_COLOR = "#f2bd4b"
@@ -102,6 +103,90 @@ class Camera3D:
         self.distance_m = max(100.0, min(10000.0, self.distance_m * factor))
 
 
+def graph_series(records):
+    """Extract 3D replay metrics for the standard-library Canvas graph window."""
+    times = [record["time_s"] for record in records]
+    magnitude = lambda vector: math.sqrt(sum(value * value for value in vector))
+    pursuer_speed = [magnitude(record["pursuer_velocity_m_s"]) for record in records]
+    target_speed = [magnitude(record["target_velocity_m_s"]) for record in records]
+    separation = [magnitude(tuple(
+        a - b for a, b in zip(record["pursuer_position_m"], record["target_position_m"])))
+        for record in records]
+    pursuer_altitude = [record["pursuer_position_m"][2] for record in records]
+    target_altitude = [record["target_position_m"][2] for record in records]
+    return (
+        ("Speed", "m/s", times, (("Pursuer", pursuer_speed, PURSUER_COLOR),
+                                 ("Target", target_speed, TARGET_COLOR))),
+        ("Target range", "m", times, (("Separation", separation, "#55d6be"),)),
+        ("Altitude", "m", times, (("Pursuer", pursuer_altitude, PURSUER_COLOR),
+                                  ("Target", target_altitude, TARGET_COLOR))),
+    )
+
+
+class GraphWindow(tk.Toplevel):
+    """Timeline-linked replay plots built entirely with Tk Canvas."""
+
+    def __init__(self, parent, records, current_index):
+        super().__init__(parent)
+        self.title("ControlSim3D Replay Graphs")
+        self.geometry("860x780")
+        self.current_index = current_index
+        self.canvases = []
+        for title, unit, times, series in graph_series(records):
+            canvas = tk.Canvas(self, bg="#10212b", height=235, highlightthickness=0)
+            canvas.pack(fill=tk.BOTH, expand=True, padx=8, pady=4)
+            canvas.bind("<Configure>", lambda _event, c=canvas, t=title, u=unit,
+                        x=times, s=series: self.draw_graph(c, t, u, x, s))
+            self.canvases.append((canvas, title, unit, times, series))
+        self.redraw()
+
+    def set_current_index(self, index):
+        self.current_index = index
+        self.redraw()
+
+    def redraw(self):
+        for canvas, title, unit, times, series in self.canvases:
+            self.draw_graph(canvas, title, unit, times, series)
+
+    def draw_graph(self, canvas, title, unit, times, series):
+        canvas.delete("all")
+        if not times:
+            return
+        width, height = max(canvas.winfo_width(), 1), max(canvas.winfo_height(), 1)
+        left, right, top, bottom = 58, 18, 30, 30
+        values = [value for _label, values, _color in series for value in values]
+        low, high = min(values), max(values)
+        padding = max((high - low) * .08, .5 if high == low else 0.0)
+        low, high = low - padding, high + padding
+        start, end = times[0], times[-1]
+        if start == end:
+            end = start + 1.0
+        plot_width, plot_height = max(width - left - right, 1), max(height - top - bottom, 1)
+        x_at = lambda time_s: left + (time_s - start) / (end - start) * plot_width
+        y_at = lambda value: top + (high - value) / (high - low) * plot_height
+        axis_color = "#78909c"
+        canvas.create_line(left, top, left, height - bottom, fill=axis_color)
+        canvas.create_line(left, height - bottom, width - right, height - bottom, fill=axis_color)
+        canvas.create_text(left, 9, anchor="nw", fill="#ecf0d8",
+                           text="{} ({})".format(title, unit))
+        canvas.create_text(left - 6, top, anchor="ne", fill="#a7bbc2", text="{:.2f}".format(high))
+        canvas.create_text(left - 6, height - bottom, anchor="ne", fill="#a7bbc2",
+                           text="{:.2f}".format(low))
+        current_index = max(0, min(self.current_index, len(times) - 1))
+        for series_index, (label, values_for_series, color) in enumerate(series):
+            points = []
+            for time_s, value in zip(times, values_for_series):
+                points.extend((x_at(time_s), y_at(value)))
+            if len(points) >= 4:
+                canvas.create_line(*points, fill=color, width=2)
+            canvas.create_text(width - right, top + series_index * 17, anchor="ne",
+                               fill=color, text="{}: {:.2f} {}".format(
+                                   label, values_for_series[current_index], unit))
+        canvas.create_line(x_at(times[current_index]), top,
+                           x_at(times[current_index]), height - bottom,
+                           fill="#ecf0d8", dash=(3, 3))
+
+
 class Viewer3D(tk.Tk):
     """A visual prototype; entities are static until the 3D host is introduced."""
 
@@ -116,12 +201,13 @@ class Viewer3D(tk.Tk):
         self.live_socket = None
         self.live_state = None
         self.live_finished = False
-        self.live_diagnostic = None
-        self.health_sources = []
-        self.live_diagnostic = None
-        self.health_sources = []
+        self.live_replay_path = None
         self.live_waypoints = None
         self.live_final_target = None
+        self.ground_radars = []
+        self.pursuer_seeker = None
+        self.show_mission_route = True
+        self.altitude_plane_m = None
         self.records = []
         self.replay_index = 0
         self.replay_playing = False
@@ -129,8 +215,7 @@ class Viewer3D(tk.Tk):
         self.replay_last_wall_s = None
         self.replay_speed = tk.StringVar(value="1x")
         self.replay_state = None
-        self.replay_diagnostic = None
-        self.replay_health_sources = []
+        self.graph_window = None
         self.mode = None
         self.canvas = tk.Canvas(self, bg="#0b1c25", highlightthickness=0)
         self.canvas.pack(fill=tk.BOTH, expand=True)
@@ -150,6 +235,7 @@ class Viewer3D(tk.Tk):
         self.canvas.bind("<Button-4>", lambda event: self.dolly(0.85))
         self.canvas.bind("<Button-5>", lambda event: self.dolly(1.18))
         self.canvas.bind("<Configure>", lambda event: self.redraw())
+        self.bind("<KeyPress>", self.handle_keypress)
         self.after_idle(self.redraw)
         self.after(30, self.drain_live)
         self.after(40, self.replay_tick)
@@ -160,27 +246,30 @@ class Viewer3D(tk.Tk):
         if self.mode is None:
             tk.Button(self.controls, text="Live Mode", command=self.enter_live_mode).pack(
                 side=tk.LEFT, padx=8, pady=5)
-            tk.Button(self.controls, text="Replay Mode", command=self.enter_replay_mode).pack(
+            tk.Button(self.controls, text="Replay Mode", command=self.select_replay_mode).pack(
                 side=tk.LEFT, padx=3, pady=5)
         elif self.mode == "live":
             tk.Button(self.controls, text="Connect live", command=self.connect_live).pack(
                 side=tk.LEFT, padx=8, pady=5)
+            tk.Button(self.controls, text="Load scenario",
+                      command=self.select_live_scenario).pack(side=tk.LEFT, padx=3, pady=5)
             if self.live_finished:
                 tk.Button(self.controls, text="Enter Replay Mode",
-                          command=self.enter_replay_mode).pack(side=tk.LEFT, padx=3, pady=5)
+                          command=lambda: self.enter_replay_mode(load_completed_run=True)).pack(
+                              side=tk.LEFT, padx=3, pady=5)
             else:
                 tk.Button(self.controls, text="Start", command=self.play_live).pack(
                     side=tk.LEFT, padx=3, pady=5)
             tk.Button(self.controls, text="Exit Live", command=self.exit_mode).pack(
                 side=tk.RIGHT, padx=8, pady=5)
         else:
-            tk.Button(self.controls, text="Open CSV", command=self.open_csv).pack(
-                side=tk.LEFT, padx=8, pady=5)
             tk.Button(self.controls, text="Previous", command=lambda: self.step_replay(-1)).pack(
-                side=tk.LEFT, padx=3, pady=5)
+                side=tk.LEFT, padx=8, pady=5)
             tk.Button(self.controls, text="Next", command=lambda: self.step_replay(1)).pack(
                 side=tk.LEFT, padx=3, pady=5)
             tk.Button(self.controls, text="Play/Pause", command=self.toggle_replay).pack(
+                side=tk.LEFT, padx=3, pady=5)
+            tk.Button(self.controls, text="Graphs", command=self.open_graphs).pack(
                 side=tk.LEFT, padx=3, pady=5)
             tk.OptionMenu(self.controls, self.replay_speed, "0.25x", "0.5x", "1x", "2x", "4x").pack(
                 side=tk.LEFT, padx=3)
@@ -189,20 +278,28 @@ class Viewer3D(tk.Tk):
             self.timeline.pack(side=tk.LEFT, padx=5)
             tk.Button(self.controls, text="Exit Replay", command=self.exit_mode).pack(
                 side=tk.RIGHT, padx=8, pady=5)
-        tk.Label(self.controls, text="Left drag: orbit   Right drag: pan   Wheel: dolly",
+        tk.Label(self.controls,
+                 text="Left drag / Arrows: orbit   Right drag / WASD: pan   Wheel: dolly   Space: start/pause",
                  bg="#e7ded0").pack(side=tk.LEFT, padx=12)
 
     def enter_live_mode(self):
         self.mode = "live"
         self.build_controls()
 
-    def enter_replay_mode(self):
+    def enter_replay_mode(self, load_completed_run=False):
         self.mode = "replay"
         self.replay_playing = False
         self.replay_state = None
-        self.replay_diagnostic = None
-        self.replay_health_sources = []
         self.build_controls()
+        if load_completed_run and self.live_replay_path:
+            self.load_replay_csv(self.live_replay_path, seek_end=True)
+
+    def select_replay_mode(self):
+        path = filedialog.askopenfilename(filetypes=[("3D telemetry", "*.csv")])
+        if not path:
+            return
+        self.enter_replay_mode()
+        self.load_replay_csv(path)
 
     def exit_mode(self):
         self.replay_playing = False
@@ -210,8 +307,13 @@ class Viewer3D(tk.Tk):
         self.replay_state = None
         self.live_state = None
         self.live_finished = False
+        self.live_replay_path = None
         self.live_waypoints = None
         self.live_final_target = None
+        self.ground_radars = []
+        self.pursuer_seeker = None
+        self.show_mission_route = True
+        self.altitude_plane_m = None
         if self.live_socket:
             self.live_socket.close()
             self.live_socket = None
@@ -227,6 +329,11 @@ class Viewer3D(tk.Tk):
     def connect_live(self):
         if self.mode != "live":
             return
+        # A prior terminal run may have replaced Start with Replay. Reset the
+        # mode before connecting so every new host begins in its paused state.
+        self.live_finished = False
+        self.live_replay_path = None
+        self.build_controls()
         def receive():
             try:
                 sock = socket.create_connection(("127.0.0.1", 50202), timeout=3)
@@ -247,15 +354,26 @@ class Viewer3D(tk.Tk):
         except OSError as error:
             self.title("ControlSim3D Viewer - {}".format(error))
 
-    def open_csv(self):
-        if self.mode != "replay":
+    def select_live_scenario(self):
+        if not self.live_socket:
+            self.title("ControlSim3D Viewer - connect before loading a scenario")
             return
-        path = filedialog.askopenfilename(filetypes=[("3D telemetry", "*.csv")])
-        if not path:
-            return
+        path = filedialog.askopenfilename(filetypes=[("Simulation scenario", "*.json")])
+        if path:
+            self.request_live_scenario(path)
+
+    def request_live_scenario(self, path):
         try:
-            with open(path, newline="") as handle:
-                self.records = list(csv.DictReader(handle))
+            self.live_socket.sendall(("LOAD_SCENARIO {}\n".format(path)).encode("utf-8"))
+        except OSError as error:
+            self.title("ControlSim3D Viewer - {}".format(error))
+
+    def load_replay_csv(self, path, seek_end=False):
+        try:
+            if self.graph_window and self.graph_window.winfo_exists():
+                self.graph_window.destroy()
+                self.graph_window = None
+            self.records = load_state_records(path)
             if not self.records:
                 raise ValueError("CSV contains no telemetry rows")
             metadata_path = os.path.splitext(path)[0] + ".json"
@@ -263,7 +381,11 @@ class Viewer3D(tk.Tk):
                 metadata = json.load(handle)
             self.live_waypoints = [tuple(point) for point in metadata["target_waypoints"]]
             self.live_final_target = tuple(metadata["target_final_target_m"])
-            self.replay_index = 0
+            self.ground_radars = metadata.get("ground_radars", [])
+            self.pursuer_seeker = metadata.get("pursuer_seeker")
+            self.show_mission_route = metadata.get("show_mission_route", True)
+            self.altitude_plane_m = metadata.get("altitude_plane_m")
+            self.replay_index = len(self.records) - 1 if seek_end else 0
             self.replay_time_s = 0.0
             self.timeline.configure(to=len(self.records) - 1)
             self.show_replay_record()
@@ -271,27 +393,25 @@ class Viewer3D(tk.Tk):
             messagebox.showerror("Could not open 3D telemetry", str(error))
 
     def show_replay_record(self):
-        row = self.records[self.replay_index]
-        self.replay_state = {
-            "sequence": row["sequence"], "time_s": float(row["time_s"]),
-            "pursuer_position_m": tuple(float(row[key]) for key in
-                                        ("pursuer_x_m", "pursuer_y_m", "pursuer_z_m")),
-            "pursuer_velocity_m_s": tuple(float(row[key]) for key in
-                                        ("pursuer_vx_m_s", "pursuer_vy_m_s", "pursuer_vz_m_s")),
-            "target_position_m": tuple(float(row[key]) for key in
-                                      ("target_x_m", "target_y_m", "target_z_m")),
-            "target_velocity_m_s": tuple(float(row[key]) for key in
-                                      ("target_vx_m_s", "target_vy_m_s", "target_vz_m_s")),
-            "status": row["status"],
-        }
-        self.replay_diagnostic = json.loads(row.get("diagnostic_json") or "null")
-        health = json.loads(row.get("health_json") or "null")
-        self.replay_health_sources = health["sources"] if health else []
+        self.replay_state = self.records[self.replay_index]
         if not self.replay_playing:
             self.replay_time_s = self.replay_state["time_s"]
         if self.timeline:
             self.timeline.set(self.replay_index)
+        if self.graph_window and self.graph_window.winfo_exists():
+            self.graph_window.set_current_index(self.replay_index)
         self.redraw()
+
+    def open_graphs(self):
+        if not self.records:
+            messagebox.showinfo("No replay loaded", "Select a replay CSV before viewing graphs.")
+            return
+        if self.graph_window and self.graph_window.winfo_exists():
+            self.graph_window.set_current_index(self.replay_index)
+            self.graph_window.lift()
+            self.graph_window.focus_force()
+        else:
+            self.graph_window = GraphWindow(self, self.records, self.replay_index)
 
     def step_replay(self, amount):
         if not self.records:
@@ -318,7 +438,7 @@ class Viewer3D(tk.Tk):
             self.replay_last_wall_s = now
             previous_index = self.replay_index
             while (self.replay_index < len(self.records) - 1 and
-                   float(self.records[self.replay_index + 1]["time_s"]) <= self.replay_time_s):
+                   self.records[self.replay_index + 1]["time_s"] <= self.replay_time_s):
                 self.replay_index += 1
             if self.replay_index != previous_index:
                 self.show_replay_record()
@@ -334,6 +454,10 @@ class Viewer3D(tk.Tk):
                 if record["type"] == "MISSION":
                     self.live_waypoints = [tuple(point) for point in record["waypoints"]]
                     self.live_final_target = tuple(record["final_target_m"])
+                    self.ground_radars = record.get("ground_radars", [])
+                    self.pursuer_seeker = record.get("pursuer_seeker")
+                    self.show_mission_route = record.get("show_mission_route", True)
+                    self.altitude_plane_m = record.get("altitude_plane_m")
                     changed = True
                 elif record["type"] == "STATE":
                     self.live_state = record
@@ -341,12 +465,8 @@ class Viewer3D(tk.Tk):
                         self.live_finished = True
                         self.build_controls()
                     changed = True
-                elif record["type"] == "DIAGNOSTIC":
-                    self.live_diagnostic = record
-                    changed = True
-                elif record["type"] == "HEALTH":
-                    self.health_sources = record["sources"]
-                    changed = True
+                elif record["type"] == "RUN":
+                    self.live_replay_path = record["telemetry_csv"]
                 elif record["type"] == "ERROR":
                     self.title("ControlSim3D Viewer - {}".format(record["message"]))
         except queue.Empty:
@@ -358,6 +478,34 @@ class Viewer3D(tk.Tk):
     def start_drag(self, event, mode):
         self.drag_origin = (event.x, event.y)
         self.drag_mode = mode
+
+    def handle_keypress(self, event):
+        key = event.keysym.lower()
+        pan_step = 24
+        orbit_step = 10
+        pan_moves = {
+            "w": (0, pan_step),
+            "s": (0, -pan_step),
+            "a": (pan_step, 0),
+            "d": (-pan_step, 0),
+        }
+        orbit_moves = {
+            "left": (-orbit_step, 0),
+            "right": (orbit_step, 0),
+            "up": (0, -orbit_step),
+            "down": (0, orbit_step),
+        }
+        if key in pan_moves:
+            self.camera.pan(*pan_moves[key])
+            self.redraw()
+        elif key in orbit_moves:
+            self.camera.orbit(*orbit_moves[key])
+            self.redraw()
+        elif key == "space":
+            if self.mode == "live" and not self.live_finished:
+                self.play_live()
+            elif self.mode == "replay":
+                self.toggle_replay()
 
     def end_drag(self, _event):
         self.drag_origin = None
@@ -435,6 +583,12 @@ class Viewer3D(tk.Tk):
                               fill=GRID_COLOR)
         self.draw_line_3d((0, 0, 0), (1000, 0, 0), fill="#5d8b99", width=2)
         self.draw_line_3d((0, 0, 0), (0, 1000, 0), fill="#5d8b99", width=2)
+        for label, point in (("X", (1000, 0, 0)), ("Y", (0, 1000, 0)),
+                             ("0, 0", (0, 0, 0))):
+            projected = self.point(*point)
+            if projected:
+                self.canvas.create_text(projected[0] + 8, projected[1] - 8,
+                                        anchor="sw", fill="#a7bbc2", text=label)
 
     def draw_entity(self, name, position, color):
         ground = (position[0], position[1], 0)
@@ -458,21 +612,83 @@ class Viewer3D(tk.Tk):
             for coordinate, component in zip(position, velocity)),
             fill=color, width=2, arrow=tk.LAST)
 
-    def draw_health_panel(self, sources):
-        if not sources:
+    def draw_pursuer_aim(self, pursuer, aim_point):
+        self.draw_line_3d(pursuer, aim_point, fill=PURSUER_COLOR, width=2, dash=(4, 4))
+        projected = self.point(*aim_point)
+        if projected:
+            x, y = projected[:2]
+            self.canvas.create_rectangle(x - 6, y - 6, x + 6, y + 6,
+                                         outline=PURSUER_COLOR, dash=(2, 2))
+            self.canvas.create_text(x + 9, y - 9, anchor="sw",
+                                    fill=PURSUER_COLOR, text="Aim")
+
+    def draw_seeker_cone(self, position, velocity, seeker):
+        speed = math.sqrt(sum(value * value for value in velocity))
+        if not speed:
             return
-        width, height = self.canvas.winfo_width(), self.canvas.winfo_height()
-        colors = {"green": "#55d6be", "amber": "#f2bd4b", "red": "#e45745", "gray": "#78909c"}
-        left, top = width - 190, height - 26 - len(sources) * 20
-        self.canvas.create_rectangle(left - 8, top - 8, width - 12, height - 12,
-                                     fill="#10212b", outline="#35535f")
-        self.canvas.create_text(left, top, anchor="nw", fill="#ecf0d8", text="Sensor Health")
-        for index, source in enumerate(sources):
-            y = top + 20 + index * 20
-            color = colors[source["status"]]
-            self.canvas.create_oval(left, y, left + 9, y + 9, fill=color, outline="")
-            self.canvas.create_text(left + 15, y + 4, anchor="w", fill="#d7e4e7",
-                                    text=source["source_id"])
+        axis = tuple(value / speed for value in velocity)
+        range_m = seeker["range_m"]
+        # Show the full field of regard: optical half-angle plus gimbal slew.
+        half_angle = math.radians(
+            seeker["field_of_view_deg"] / 2.0 + seeker.get("slew_limit_deg", 0.0))
+        ring_radius = range_m * math.tan(half_angle)
+        reference = (0.0, 0.0, 1.0) if abs(axis[2]) < .9 else (0.0, 1.0, 0.0)
+        first_basis = (
+            axis[1] * reference[2] - axis[2] * reference[1],
+            axis[2] * reference[0] - axis[0] * reference[2],
+            axis[0] * reference[1] - axis[1] * reference[0],
+        )
+        basis_length = math.sqrt(sum(value * value for value in first_basis))
+        first_basis = tuple(value / basis_length for value in first_basis)
+        second_basis = (
+            axis[1] * first_basis[2] - axis[2] * first_basis[1],
+            axis[2] * first_basis[0] - axis[0] * first_basis[2],
+            axis[0] * first_basis[1] - axis[1] * first_basis[0],
+        )
+        center = tuple(position_value + axis_value * range_m
+                       for position_value, axis_value in zip(position, axis))
+        points = 20
+        ring = []
+        for index in range(points):
+            angle = 2.0 * math.pi * index / points
+            ring.append(tuple(center_value + ring_radius * (
+                math.cos(angle) * first_value + math.sin(angle) * second_value)
+                for center_value, first_value, second_value in zip(
+                    center, first_basis, second_basis)))
+        for index, current in enumerate(ring):
+            self.draw_line_3d(current, ring[(index + 1) % points],
+                              fill=PURSUER_COLOR, dash=(2, 5))
+            if index % 5 == 0:
+                self.draw_line_3d(position, current, fill=PURSUER_COLOR, dash=(2, 5))
+
+    def draw_ground_radar(self, radar):
+        center = tuple(radar["position_m"])
+        radius = radar["range_m"]
+        color = "#55d6be"
+        points = 24
+        circles = (
+            lambda angle: (center[0] + radius * math.cos(angle),
+                           center[1] + radius * math.sin(angle), center[2]),
+            lambda angle: (center[0] + radius * math.cos(angle), center[1],
+                           center[2] + radius * math.sin(angle)),
+            lambda angle: (center[0], center[1] + radius * math.cos(angle),
+                           center[2] + radius * math.sin(angle)),
+        )
+        for circle in circles:
+            previous = circle(0.0)
+            for index in range(1, points + 1):
+                current = circle(2.0 * math.pi * index / points)
+                # The ground scene currently represents the positive x/y/z
+                # octant, so omit range-sphere segments outside that volume.
+                if all(value >= 0.0 for value in previous + current):
+                    self.draw_line_3d(previous, current, fill=color, dash=(2, 5))
+                previous = current
+        projected = self.point(*center)
+        if projected:
+            self.canvas.create_text(projected[0] + 8, projected[1] - 8,
+                                    anchor="sw", fill=color,
+                                    text="{} ({:.0f}m)".format(
+                                        radar["source_id"], radius))
 
     def draw_mission(self, route):
         for start, end in zip(route, route[1:]):
@@ -485,20 +701,39 @@ class Viewer3D(tk.Tk):
                                              outline=TARGET_COLOR, width=2)
                 self.canvas.create_text(x + 8, y - 8, anchor="sw",
                                         fill=TARGET_COLOR, text="W{}".format(index))
-        final = self.point(*route[-1])
+        self.draw_target_goal(route[-1])
+
+    def draw_target_goal(self, target_point):
+        final = self.point(*target_point)
         if final:
             x, y = final[:2]
             self.canvas.create_rectangle(x - 7, y - 7, x + 7, y + 7,
                                          outline=TARGET_COLOR, width=2)
             self.canvas.create_text(x + 10, y - 10, anchor="sw",
-                                    fill=TARGET_COLOR, text="Target")
+                                    fill=TARGET_COLOR, text="Target objective")
+
+    def draw_altitude_plane(self, altitude_m):
+        corners = ((0, 0, altitude_m), (1000, 0, altitude_m),
+                   (1000, 1000, altitude_m), (0, 1000, altitude_m))
+        projected = [self.point(*corner) for corner in corners]
+        if all(projected):
+            self.canvas.create_polygon(
+                *(coordinate for point in projected for coordinate in point[:2]),
+                fill="#e45745", outline="#e45745", stipple="gray25")
+        for start, end in zip(corners, corners[1:] + corners[:1]):
+            self.draw_line_3d(start, end, fill=TARGET_COLOR, width=2)
+        label = self.point(0, 0, altitude_m)
+        if label:
+            self.canvas.create_text(label[0] + 8, label[1] - 8, anchor="sw",
+                                    fill=TARGET_COLOR,
+                                    text="Top-down altitude ({:.0f}m)".format(altitude_m))
 
     def redraw(self):
         self.canvas.delete("all")
         self.draw_ground_grid()
         route = ()
         pursuer = target = None
-        if self.live_waypoints is not None:
+        if self.show_mission_route and self.live_waypoints is not None:
             route = tuple(self.live_waypoints + [self.live_final_target])
         state = self.replay_state or self.live_state
         if state is not None:
@@ -506,21 +741,24 @@ class Viewer3D(tk.Tk):
             target = tuple(state["target_position_m"])
         if route:
             self.draw_mission(route)
+        elif self.live_final_target is not None:
+            self.draw_target_goal(self.live_final_target)
+        if self.altitude_plane_m is not None:
+            self.draw_altitude_plane(self.altitude_plane_m)
+        for radar in self.ground_radars:
+            self.draw_ground_radar(radar)
         if state is not None:
             self.draw_entity("Pursuer", pursuer, PURSUER_COLOR)
             self.draw_entity("Target", target, TARGET_COLOR)
         if state is not None:
             self.draw_velocity(pursuer, tuple(state["pursuer_velocity_m_s"]), "#55d6be")
             self.draw_velocity(target, tuple(state["target_velocity_m_s"]), "#ef8f72")
-        diagnostic = self.replay_diagnostic if self.replay_state else self.live_diagnostic
-        if diagnostic and state is not None:
-            point = tuple(diagnostic["intercept_point_m"])
-            self.draw_line_3d(pursuer, point, fill=PURSUER_COLOR, width=2, dash=(4, 4))
-            projected = self.point(*point)
-            if projected:
-                x, y = projected[:2]
-                self.canvas.create_rectangle(x - 6, y - 6, x + 6, y + 6,
-                                             outline=PURSUER_COLOR, dash=(2, 2))
+            if self.pursuer_seeker:
+                self.draw_seeker_cone(
+                    pursuer, tuple(state.get("pursuer_seeker_boresight_m") or
+                                    state["pursuer_velocity_m_s"]), self.pursuer_seeker)
+            if state.get("pursuer_aim_point_m"):
+                self.draw_pursuer_aim(pursuer, tuple(state["pursuer_aim_point_m"]))
         self.canvas.create_text(14, 14, anchor="nw", fill="#ecf0d8",
                                 text="ControlSim3D | x/y ground plane | z altitude")
         if state is not None:
@@ -528,8 +766,6 @@ class Viewer3D(tk.Tk):
                                     text="{} seq {} | t {:.2f}s | {}".format(
                                         "Replay" if self.replay_state else "Live",
                                         state["sequence"], state["time_s"], state["status"]))
-        self.draw_health_panel(self.replay_health_sources if self.replay_state else
-                               self.health_sources)
 
 
 def main():
