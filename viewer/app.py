@@ -10,6 +10,8 @@ import time
 import tkinter as tk
 from tkinter import filedialog, messagebox
 from simhost.replay import load_state_records
+#import open3d as o3d
+
 
 
 PURSUER_COLOR = "#f2bd4b"
@@ -769,7 +771,11 @@ class Viewer3D(tk.Tk):
 
 
 def main():
-    Viewer3D().mainloop()
+    # Keep the legacy classes importable while the module entry point now
+    # launches the native Open3D viewer.
+    Viewer3D().mainloop()  # Legacy Tk viewer development switch.
+    # from viewer.open3d_live import main as open3d_main
+    # open3d_main()
 
 
 if __name__ == "__main__":

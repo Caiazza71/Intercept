@@ -6,9 +6,24 @@ from simhost.model import PursuerConfig, Scenario, TargetConfig
 from simhost.telemetry import TelemetryWriter
 from simhost.world import World
 from viewer.app import Viewer3D, graph_series
+from viewer.session import ViewerSession
 
 
 class ViewerReplayTests(unittest.TestCase):
+    def test_session_applies_mission_and_steps_replay_without_a_ui(self):
+        session = ViewerSession()
+        session.apply_live_record({
+            "type": "MISSION", "waypoints": [[10, 0, 20]],
+            "final_target_m": [0, 0, 0], "show_mission_route": True,
+        })
+        session.records = [
+            {"type": "STATE", "sequence": 0},
+            {"type": "STATE", "sequence": 1},
+        ]
+        session.mode = "replay"
+        self.assertEqual(session.step_replay(1)["sequence"], 1)
+        self.assertEqual(session.waypoints, [(10, 0, 20)])
+
     def test_graph_series_extracts_3d_speed_range_and_altitude(self):
         records = [{
             "time_s": 0.0,

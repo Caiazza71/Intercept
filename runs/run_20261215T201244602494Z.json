@@ -1,6 +1,6 @@
 {
   "scenario": "3D Waypoint Pursuit",
-  "seed": 3922604064688444961,
+  "seed": 3257858732918007002,
   "target_waypoints": [],
   "target_final_target_m": [
     100.0,
@@ -25,5 +25,5 @@
     "field_of_view_deg": 25.0,
     "slew_limit_deg": 12.5
   },
-  "created_utc": "20261214T230650849919Z"
+  "created_utc": "20261215T201244602494Z"
 }

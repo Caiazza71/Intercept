@@ -1,0 +1,45 @@
+{
+  "scenario": "3D Waypoint Pursuit",
+  "seed": 3122655814285169127,
+  "target_waypoints": [
+    [
+      669.4492939727822,
+      391.71687726523055,
+      621.0150297043531
+    ],
+    [
+      567.0999554105165,
+      325.40207911340474,
+      303.22373222715794
+    ],
+    [
+      315.5476421905239,
+      25.736102889648492,
+      122.88304576494725
+    ]
+  ],
+  "target_final_target_m": [
+    100.0,
+    100.0,
+    0.0
+  ],
+  "show_mission_route": true,
+  "altitude_plane_m": null,
+  "ground_radars": [
+    {
+      "source_id": "ground-radar",
+      "position_m": [
+        0.0,
+        0.0,
+        100.0
+      ],
+      "range_m": 1000.0
+    }
+  ],
+  "pursuer_seeker": {
+    "range_m": 200.0,
+    "field_of_view_deg": 25.0,
+    "slew_limit_deg": 12.5
+  },
+  "created_utc": "20261221T185248163052Z"
+}
