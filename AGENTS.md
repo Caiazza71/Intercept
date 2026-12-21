@@ -16,7 +16,7 @@ ControlSim3D is a deterministic Python 3D pursuit simulation with:
 
 The simulation is intentionally separated into truth, sensing, guidance, entity
 dynamics, host/protocol, and viewer concerns. Preserve that separation.
-
+  
 ## Directory Map
 
 ```text
