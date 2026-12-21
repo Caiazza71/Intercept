@@ -1,0 +1,21 @@
+{
+  "scenario": "3D Waypoint Pursuit",
+  "target_waypoints": [
+    [
+      420.0,
+      300.0,
+      280.0
+    ],
+    [
+      220.0,
+      130.0,
+      180.0
+    ]
+  ],
+  "target_final_target_m": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "created_utc": "20261207T185115456938Z"
+}

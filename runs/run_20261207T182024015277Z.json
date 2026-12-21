@@ -1,0 +1,16 @@
+{
+  "scenario": "test",
+  "target_waypoints": [
+    [
+      25,
+      0,
+      10
+    ]
+  ],
+  "target_final_target_m": [
+    0,
+    0,
+    0
+  ],
+  "created_utc": "20261207T182024015277Z"
+}
