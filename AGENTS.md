@@ -141,7 +141,7 @@ string-only controller selection were intentionally removed.
   },
   "entities": [
     {
-      "id": "pursuer-1",
+      "id": "0001",
       "title": "Pursuer",
       "designation": "friendly",
       "program": "pursuer",
@@ -154,7 +154,7 @@ string-only controller selection were intentionally removed.
       "sensors": []
     },
     {
-      "id": "target-1",
+      "id": "0002",
       "title": "Target",
       "designation": "foe",
       "program": "target",
@@ -202,7 +202,7 @@ reproduced.
 
 ### World and Entities
 
-- `World`/`Simulation` owns tick sequencing and RK4 integration.
+- `World`/`Simulation` owns tick sequencing.
 - Entity contracts in `entities/base.py` are immutable.
 - Controllers decide desired acceleration/velocity; entity dynamics applies
   acceleration/slowdown limits.
@@ -215,14 +215,14 @@ reproduced.
 ### Designations and Tracking
 
 - Entities use `designation`: `friendly` or `foe`.
-- Pursuer selects the closest known `foe` track.
-- The pursuer does not launch/guidance-step without at least one target track.
+- Pursuer currently selects the closest known `foe` track.
+- The pursuer does not launch without at least one target track.
 - Local seeker tracks take priority over external tracks.
 
 ### Sensors
 
 - Static sensors live in `sensors.static`.
-- Dynamic sensors are reserved in `sensors.dynamic`.
+- Dynamic/moving sensors are reserved in `sensors.dynamic`.
 - Entity-local sensors live in each entity's `sensors` array.
 - The default static source is a noisy, delayed ground radar.
 - Radar delay is one simulation tick (`0.05 s` in default scenarios).
@@ -428,7 +428,8 @@ delete user data or `runs/` without explicit permission.
 ## Agent Working Rules For This Project
 
 - Preserve user changes and do not revert unrelated edits.
-- Do not use destructive deletion commands without explicit permission.
+- Do not use destructive deletion commands because the permissions of the org
+  do not allow it.
 - The user specifically requested that existing Open3D prototype files not be
   deleted. Add new modules or update files in place instead.
 - Avoid broad package-install or Conda commands unless explicitly requested.
