@@ -774,8 +774,8 @@ def main():
     # Keep the legacy classes importable while the module entry point now
     # launches the native Open3D viewer.
     Viewer3D().mainloop()  # Legacy Tk viewer development switch.
-    # from viewer.open3d_live import main as open3d_main
-    # open3d_main()
+    #from viewer.open3d_live import main as open3d_main
+    #open3d_main()
 
 
 if __name__ == "__main__":
