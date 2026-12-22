@@ -6,7 +6,7 @@ from simhost.replay import load_state_records
 
 
 class ViewerSession:
-    """Owns viewer data state without depending on a rendering toolkit."""
+    """Own viewer data state without depending on a rendering toolkit."""
 
     def __init__(self):
         self.mode = "live"
@@ -60,7 +60,8 @@ class ViewerSession:
             self.live_state = record
             self.live_finished = record.get("status") != "running"
         elif record_type == "RUN":
-            self.live_replay_path = record["telemetry_path"]
+            self.live_replay_path = record.get("telemetry_csv",
+                                               record.get("telemetry_path"))
         return self.current_state
 
     def _load_metadata(self, path):

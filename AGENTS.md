@@ -12,10 +12,17 @@ ControlSim3D is a deterministic Python 3D pursuit simulation with:
 - static and entity-local sensors,
 - a TCP observer protocol for live viewers,
 - CSV telemetry plus JSON sidecar metadata for replay,
-- a legacy Tk viewer and an in-progress Open3D viewer migration.
+- a legacy Tk viewer and an in-progress Panda3D viewer migration.
 
 The simulation is intentionally separated into truth, sensing, guidance, entity
 dynamics, host/protocol, and viewer concerns. Preserve that separation.
+
+Favor modular, data-driven extension points over role-specific branches. New
+entities, sensors, controllers, and visuals should be described by their
+records and rendered or processed by iteration where possible; do not add
+special-case pursuer/target logic merely because those are the first current
+programs. The current World remains pursuer/target-specific, so evolve that
+orchestrator deliberately before claiming general multi-entity simulation.
   
 ## Directory Map
 
@@ -60,10 +67,10 @@ simhost/
   __main__.py                CLI entry point.
 
 viewer/
-  app.py                     Legacy Tk implementation; current entry switch.
+  app.py                     Legacy Tk implementation; launches Panda3D.
+  panda3d_live.py            Current Panda3D live-viewer baseline.
   session.py                 UI-neutral live/replay session state.
-  open3d_scene.py            Earlier broad Open3D prototype; retain, do not delete.
-  open3d_live.py             Current minimal live-only Open3D baseline.
+  open3d Deprecated/         Superseded Open3D prototypes; retain for reference.
 
 tests/
   Unit, host, replay, sensor, controller, camera, and viewer coverage.
@@ -90,38 +97,28 @@ scenario/default_scenario.json
 
 Use `--mode`, not `-mode`.
 
-### Open3D Environment
+### Panda3D Environment
 
-The old Anaconda 2021 Python 3.8 base environment installed Open3D but could
-not load its native DLL. A user-level Conda environment was created:
+The active Linux development environment is:
 
 ```text
-controlsim-open3d
+controlsim
 Python 3.10
-Open3D 0.20.0
-Matplotlib installed
+Panda3D installed from conda-forge
 ```
 
-Activation did not persist reliably in the terminal integration. Use explicit
-commands when needed:
+Use explicit commands when needed:
 
-```powershell
-conda run -n controlsim-open3d python -m simhost --mode realtime
-conda run -n controlsim-open3d python -m viewer.app
-conda run -n controlsim-open3d python -m unittest discover -s tests -v
+```bash
+conda run -n controlsim python -m simhost --mode realtime
+conda run -n controlsim python -m viewer.app
+conda run -n controlsim python -m unittest discover -s tests -v
 ```
 
-The configured corporate proxy can intercept loopback HTTP requests. For the
-web-server test in the Open3D environment, set:
-
-```powershell
-$env:NO_PROXY = "localhost,127.0.0.1"
-$env:no_proxy = "localhost,127.0.0.1"
-```
-
-Do not install `pybind` or `pybind11` to fix Open3D. `open3d.cpu.pybind` is
-Open3D's compiled internal extension and is unrelated to the PyPI `pybind`
-package.
+The desktop viewer needs an active X display. Over SSH, connect from Windows
+with X11 forwarding and a running local X server. The X11 transport is
+functional but can be laggy; do not mistake that display latency for simulation
+or Panda3D behavior.
 
 ## Scenario Schema
 
@@ -297,9 +294,10 @@ altitude. This prevents oscillation between climb/level/dive.
 The host sends newline-delimited JSON records over TCP observer port `50202`.
 Important records:
 
-- `MISSION`: route, target objective, radar/seeker metadata, route visibility,
-  and optional altitude plane.
-- `STATE`: authoritative per-tick position/velocity/status state.
+- `MISSION`: generic entity metadata, sensor metadata, route, target objective,
+  route visibility, and optional altitude plane.
+- `STATE`: generic per-entity authoritative position/velocity plus legacy
+  pursuer/target compatibility fields and run status.
 - `RUN`: exact completed telemetry CSV path.
 - `EVENT`, `TIMING`: supplementary notifications.
 
@@ -312,89 +310,47 @@ Telemetry:
 - Adjacent JSON contains run metadata: resolved seed, mission data, static
   sensor metadata, route visibility, and other viewer aids.
 
-## Legacy Tk Viewer
-
-`viewer/app.py` contains the prior fully featured Tk implementation:
-
-- live host connection,
-- scenario loading,
-- replay loading and timeline,
-- graphs and numeric readouts,
-- 3D Canvas projection,
-- radar sphere, seeker cone, route/target aid visuals,
-- keyboard controls.
-
-The `main()` function currently launches the minimal Open3D viewer. A commented
-line exists for switching back during development:
-
-```python
-# Viewer3D().mainloop()  # Legacy Tk viewer development switch.
-```
-
-Do not delete the legacy implementation until Open3D has feature parity and
-regression coverage.
-
-## Open3D Migration Status
+## Viewer Migration Status
 
 ### Current Active Entry Path
 
 ```text
-viewer.app -> viewer.open3d_live
+viewer.app -> viewer.panda3d_live
 ```
 
-`viewer/open3d_live.py` is intentionally minimal:
+`viewer/app.py` retains the legacy Tk classes for feature reference and
+regression comparison, but its `main()` function launches the Panda3D viewer.
+Do not delete the legacy Tk implementation until Panda3D has feature parity and
+regression coverage.
 
-- solid 100 km x 100 km ground surface (not a flat LineSet),
-- positive X/Y/Z axis lines,
-- pursuer and target sphere meshes from live `STATE` records,
-- Connect Live and Start buttons,
-- a status label,
-- initial camera focus `(200, 200, 20)`,
-- initial eye `(-800, -800, 1000)`,
-- camera Z clamp at `z >= 1`.
+`viewer/panda3d_live.py` is intentionally an incremental live-only baseline:
 
-The broad first Open3D prototype remains in `viewer/open3d_scene.py`. Do not
-delete it without explicit user approval; it has replay/session/mission
-experiments but was culled from the active path after Open3D AABB failures.
+- ground and positive X/Y/Z axes;
+- Connect Live and Start controls;
+- dynamic entity markers, labels, and velocity vectors;
+- dynamic static-sensor and entity-local sensor-range visualization;
+- entity and sensor rendering driven by `MISSION.entities`, `MISSION.sensors`,
+  and `STATE.entities` loops rather than pursuer/target field names.
 
-`viewer/session.py` is UI-neutral and should become the common state source for
-Open3D live/replay support. It supports mission records, live records, replay
-CSV loading, metadata loading, and replay stepping.
+The host World remains pursuer/target-specific. Generic viewer records make
+the rendering path extensible, but they do not mean arbitrary multi-entity
+simulation orchestration is complete.
 
-### Important Open3D Constraints
-
-- A perfectly flat `LineSet` at `z = 0` has an empty AABB in this Open3D 0.20
-  Windows/Vulkan setup and can crash scene creation.
-- Use a thin solid ground mesh for floors.
-- A combined X/Y/Z `LineSet` is safe because the Z line gives it nonzero
-  three-dimensional bounds.
-- The current viewer can show a Vulkan postcondition warning/error on close:
-
-```text
-Please explicitly call terminate() while the VkDevice is still alive.
-```
-
-`Application.terminate()` does not exist in this Open3D build; the code calls
-`quit()`. Treat shutdown handling as a known platform/library issue to resolve
-after stable feature restoration.
-- Verify GUI behavior manually. Headless/unit checks cannot validate the native
-  Open3D window or Vulkan lifecycle.
+The prior Open3D prototype files are retained under `viewer/open3d Deprecated/`
+for historical reference. Do not delete them without explicit user approval.
 
 ### Recommended Restoration Order
 
 Add only one visual/control feature at a time and manually test after each:
 
-1. Confirm minimal live connect/start and moving entity markers.
-2. Add entity labels and velocity vectors.
-3. Add target objective marker.
-4. Add static ground radar visualization.
-5. Add seeker cone and aim point.
-6. Add scenario file chooser / `LOAD_SCENARIO`.
-7. Restore replay CSV loading and stepping through `ViewerSession`.
-8. Restore timeline and playback speed.
-9. Restore Matplotlib replay graph window.
-10. Restore keyboard camera controls and camera state preservation.
-11. Remove/retire Tk only after parity.
+1. Confirm Panda3D live connect/start and moving generic entity markers.
+2. Add target objective and mission-route rendering from MISSION records.
+3. Render seeker field-of-view/cone and aim-point diagnostics generically.
+4. Add scenario file chooser / `LOAD_SCENARIO`.
+5. Restore replay CSV loading and stepping through a UI-neutral session model.
+6. Restore timeline, playback speed, and graph support.
+7. Restore keyboard camera controls and camera-state preservation.
+8. Remove/retire Tk only after parity and regression coverage.
 
 ## Testing Guidance
 
@@ -404,12 +360,10 @@ Run the full suite after model/controller/protocol changes:
 python -m unittest discover -s tests -v
 ```
 
-In the Open3D environment:
+In the Panda3D environment:
 
-```powershell
-$env:NO_PROXY = "localhost,127.0.0.1"
-$env:no_proxy = "localhost,127.0.0.1"
-conda run -n controlsim-open3d python -m unittest discover -s tests -v
+```bash
+conda run -n controlsim python -m unittest discover -s tests -v
 ```
 
 Useful focused tests:
@@ -430,8 +384,9 @@ delete user data or `runs/` without explicit permission.
 - Preserve user changes and do not revert unrelated edits.
 - Do not use destructive deletion commands because the permissions of the org
   do not allow it.
-- The user specifically requested that existing Open3D prototype files not be
-  deleted. Add new modules or update files in place instead.
+- The user specifically requested that existing viewer prototypes not be
+  deleted. Keep legacy Tk and deprecated Open3D files while Panda3D reaches
+  feature parity.
 - Avoid broad package-install or Conda commands unless explicitly requested.
   The user often runs package/environment commands personally to monitor them.
 - Do not mistake a `KeyboardInterrupt` from the host/viewer for a simulation

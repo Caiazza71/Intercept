@@ -106,8 +106,9 @@ While working through this project I have a LOT of ideas on where this should go
 - Preserve the working legacy Tk viewer while the new viewer is restored in
   small, manually verifiable increments.
 - Move from TK based 3d viewer to something more suited to the workflow this project is starting to take on. 
-- Currently working through open3d as the solution. 
-- Preform Regression testing on the new open3d viewer to support old features
+- Use Panda3D as the new viewer implementation, with dynamic rendering driven
+  by generic protocol entity and sensor records.
+- Perform regression testing on the new Panda3D viewer to support old features.
 
 ### v0.4 -  Debugging Views and Expansion of Entity Simulation Constraints :
 - Add more debugging views and live graphing of simulation during runs.
@@ -188,5 +189,5 @@ observer protocol:
 python -m unittest discover -s tests -v
 ```
 
-For architecture notes, scenario-schema details, and the Open3D migration
+For architecture notes, scenario-schema details, and the Panda3D migration
 status, see `AGENTS.md`.

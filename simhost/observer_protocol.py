@@ -4,10 +4,71 @@
 VERSION = 1
 
 
+def _entities(scenario):
+    """Describe current entity roles without binding observers to field names."""
+    return (
+        {
+            "id": scenario.pursuer.entity_id,
+            "title": scenario.pursuer.title,
+            "program": "pursuer",
+            "designation": scenario.pursuer.designation,
+        },
+        {
+            "id": scenario.target.entity_id,
+            "title": scenario.target.title,
+            "program": "target",
+            "designation": scenario.target.designation,
+        },
+    )
+
+
+def _sensors(scenario):
+    """Return viewer metadata for every currently supported sensor source."""
+    return tuple({
+        "id": radar.source_id,
+        "type": "ground_radar",
+        "position_m": radar.position_m,
+        "range_m": radar.range_m,
+    } for radar in scenario.ground_radars) + (
+        {
+            "id": "local-seeker",
+            "type": "seeker",
+            "owner_entity_id": scenario.pursuer.entity_id,
+            "range_m": scenario.pursuer.seeker_range_m,
+            "field_of_view_deg": scenario.pursuer.seeker_fov_deg,
+            "slew_limit_deg": scenario.pursuer.seeker_slew_deg,
+        },
+    )
+
+
+def _state_entities(world):
+    state = world.state
+    return (
+        {
+            "id": world.scenario.pursuer.entity_id,
+            "title": world.scenario.pursuer.title,
+            "program": "pursuer",
+            "designation": world.scenario.pursuer.designation,
+            "position_m": state.pursuer_position_m,
+            "velocity_m_s": state.pursuer_velocity_m_s,
+        },
+        {
+            "id": world.scenario.target.entity_id,
+            "title": world.scenario.target.title,
+            "program": "target",
+            "designation": world.scenario.target.designation,
+            "position_m": state.target_position_m,
+            "velocity_m_s": state.target_velocity_m_s,
+        },
+    )
+
+
 def mission(scenario, waypoints=None, show_mission_route=True, altitude_plane_m=None):
     return {
         "version": VERSION,
         "type": "MISSION",
+        "entities": _entities(scenario),
+        "sensors": _sensors(scenario),
         "waypoints": tuple(waypoints or scenario.target.waypoints),
         "show_mission_route": show_mission_route,
         "altitude_plane_m": altitude_plane_m,
@@ -30,6 +91,7 @@ def state(world):
     return {
         "version": VERSION,
         "type": "STATE",
+        "entities": _state_entities(world),
         "sequence": current.sequence,
         "time_s": current.time_s,
         "pursuer_position_m": current.pursuer_position_m,
