@@ -69,6 +69,10 @@ simhost/
 viewer/
   app.py                     Legacy Tk implementation; launches Panda3D.
   panda3d_live.py            Current Panda3D live-viewer baseline.
+  live_connection.py         UI-neutral live host socket and record queue.
+  entity_layer.py            Panda3D entity markers, labels, velocity vectors.
+  sensor_layer.py            Panda3D sensor-range spheres.
+  mission_overlay.py         Panda3D route/objective rendering from MISSION.
   session.py                 UI-neutral live/replay session state.
   open3d Deprecated/         Superseded Open3D prototypes; retain for reference.
 
@@ -329,6 +333,7 @@ regression coverage.
 - Connect Live and Start controls;
 - dynamic entity markers, labels, and velocity vectors;
 - dynamic static-sensor and entity-local sensor-range visualization;
+- mission route, waypoint, and objective rendering (`MissionOverlay`);
 - entity and sensor rendering driven by `MISSION.entities`, `MISSION.sensors`,
   and `STATE.entities` loops rather than pursuer/target field names.
 
@@ -344,7 +349,7 @@ for historical reference. Do not delete them without explicit user approval.
 Add only one visual/control feature at a time and manually test after each:
 
 1. Confirm Panda3D live connect/start and moving generic entity markers.
-2. Add target objective and mission-route rendering from MISSION records.
+2. (Done) Target objective and mission-route rendering from MISSION records.
 3. Render seeker field-of-view/cone and aim-point diagnostics generically.
 4. Add scenario file chooser / `LOAD_SCENARIO`.
 5. Restore replay CSV loading and stepping through a UI-neutral session model.
