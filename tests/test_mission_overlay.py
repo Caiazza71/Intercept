@@ -36,6 +36,14 @@ class MissionOverlayTests(unittest.TestCase):
         self.overlay.apply_mission({"waypoints": [], "final_target_m": [0, 0, 0]})
         self.assertEqual(self.names(), ["objective"])
 
+    def test_altitude_plane_is_drawn_at_its_altitude(self):
+        self.overlay.apply_mission({"altitude_plane_m": 300.0})
+        self.assertEqual(self.names(), ["altitude-plane"])
+        low, high = self.overlay.root.find("**/surface").getTightBounds(
+            self.overlay.root)
+        self.assertAlmostEqual(low.z, 300.0, places=3)
+        self.assertAlmostEqual(high.y, 1000.0, places=3)
+
     def test_missing_objective_is_supported(self):
         self.overlay.apply_mission({"waypoints": [], "final_target_m": None})
         self.assertEqual(self.names(), [])

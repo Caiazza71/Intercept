@@ -1,15 +1,13 @@
 """Panda3D live observer that renders protocol entities and sensors generically."""
-import math
-
 from direct.gui.DirectGui import DGG, DirectButton, DirectFrame, DirectLabel
 from direct.showbase.ShowBase import ShowBase
-from panda3d.core import (CardMaker, LineSegs, MouseButton, Point2, Point3, TextNode,
-                          Vec3)
+from panda3d.core import (CardMaker, LineSegs, MouseButton, Point2, TextNode)
 from direct.task import Task
 
 from viewer.entity_layer import EntityLayer
 from viewer.live_connection import LiveConnection
 from viewer.mission_overlay import MissionOverlay
+from viewer.orbit_camera import OrbitCamera
 from viewer.sensor_layer import SensorLayer
 
 
@@ -17,10 +15,20 @@ CAMERA_START_M = (-400.0, -800.0, 400.0)
 CAMERA_FOCUS_M = (400.0, 400.0, 0.0)
 GROUND_GRID_EXTENT_M = 10000
 GROUND_GRID_SPACING_M = 100
-CAMERA_MIN_DISTANCE_M = 50.0
-CAMERA_MAX_DISTANCE_M = 50000.0
-CAMERA_MIN_PITCH_RAD = math.radians(2.0)
-CAMERA_MAX_PITCH_RAD = math.radians(87.0)
+ORBIT_KEY_STEP = 0.025
+PAN_KEY_STEP = 0.04
+ORBIT_KEYS = {
+    "arrow_left": (-ORBIT_KEY_STEP, 0.0),
+    "arrow_right": (ORBIT_KEY_STEP, 0.0),
+    "arrow_up": (0.0, ORBIT_KEY_STEP),
+    "arrow_down": (0.0, -ORBIT_KEY_STEP),
+}
+PAN_KEYS = {
+    "w": (0.0, -PAN_KEY_STEP),
+    "s": (0.0, PAN_KEY_STEP),
+    "a": (PAN_KEY_STEP, 0.0),
+    "d": (-PAN_KEY_STEP, 0.0),
+}
 PANEL_COLOR = (0.025, 0.055, 0.075, 0.96)
 TEXT_PRIMARY = (0.91, 0.96, 0.97, 1.0)
 TEXT_MUTED = (0.49, 0.65, 0.69, 1.0)
@@ -52,12 +60,7 @@ class LiveViewer(ShowBase):
 
     def _configure_camera_controls(self):
         self.disableMouse()
-        self.camera_focus = Point3(*CAMERA_FOCUS_M)
-        camera_offset = Vec3(*CAMERA_START_M) - self.camera_focus
-        self.camera_distance_m = camera_offset.length()
-        horizontal_distance = math.hypot(camera_offset.x, camera_offset.y)
-        self.camera_yaw_rad = math.atan2(camera_offset.y, camera_offset.x)
-        self.camera_pitch_rad = math.atan2(camera_offset.z, horizontal_distance)
+        self.orbit_camera = OrbitCamera(CAMERA_START_M, CAMERA_FOCUS_M)
         self.camera_drag_mode = None
         self.previous_mouse = None
         # GUI regions swallow these events, so presses on the panel never drag.
@@ -66,16 +69,31 @@ class LiveViewer(ShowBase):
             self.accept(modifier + "mouse3", self._start_camera_drag, ["pan"])
         self.accept("wheel_up", self._zoom_camera, [0.85])
         self.accept("wheel_down", self._zoom_camera, [1.18])
+        for keys, move in ((ORBIT_KEYS, self._orbit_camera), (PAN_KEYS, self._pan_camera)):
+            for key, step in keys.items():
+                self.accept(key, move, list(step))
+                self.accept(key + "-repeat", move, list(step))
+        self.accept("space", self.start)
 
     def _apply_camera(self):
-        horizontal_distance = self.camera_distance_m * math.cos(self.camera_pitch_rad)
-        position = Point3(
-            self.camera_focus.x + horizontal_distance * math.cos(self.camera_yaw_rad),
-            self.camera_focus.y + horizontal_distance * math.sin(self.camera_yaw_rad),
-            self.camera_focus.z + self.camera_distance_m * math.sin(self.camera_pitch_rad),
-        )
-        self.cam.setPos(position)
-        self.cam.lookAt(self.camera_focus)
+        self.cam.setPos(*self.orbit_camera.position_m)
+        self.cam.lookAt(*self.orbit_camera.focus_m)
+
+    def _orbit_camera(self, delta_x, delta_y):
+        self.orbit_camera.orbit(delta_x, delta_y)
+        self._apply_camera()
+
+    def _pan_camera(self, delta_x, delta_y):
+        self.orbit_camera.pan(delta_x, delta_y)
+        self._apply_camera()
+
+    def _zoom_camera(self, factor):
+        self.orbit_camera.zoom(factor)
+        self._apply_camera()
+
+    def _reset_camera(self):
+        self.orbit_camera.reset()
+        self._apply_camera()
 
     def _start_camera_drag(self, mode):
         if self.mouseWatcherNode.hasMouse():
@@ -97,27 +115,10 @@ class LiveViewer(ShowBase):
         delta_y = mouse.y - self.previous_mouse.y
         self.previous_mouse = Point2(mouse)
         if self.camera_drag_mode == "rotate":
-            self.camera_yaw_rad -= delta_x * math.pi
-            self.camera_pitch_rad = max(
-                CAMERA_MIN_PITCH_RAD,
-                min(CAMERA_MAX_PITCH_RAD,
-                    self.camera_pitch_rad + delta_y * math.pi / 2.0))
+            self._orbit_camera(delta_x, delta_y)
         else:
-            right = Vec3(-math.sin(self.camera_yaw_rad),
-                         math.cos(self.camera_yaw_rad), 0.0)
-            forward = Vec3(-math.cos(self.camera_yaw_rad),
-                           -math.sin(self.camera_yaw_rad), 0.0)
-            pan_scale = self.camera_distance_m * 0.7
-            self.camera_focus -= right * (delta_x * pan_scale)
-            self.camera_focus -= forward * (delta_y * pan_scale)
-        self._apply_camera()
+            self._pan_camera(delta_x, delta_y)
         return Task.cont
-
-    def _zoom_camera(self, factor):
-        self.camera_distance_m = max(
-            CAMERA_MIN_DISTANCE_M,
-            min(CAMERA_MAX_DISTANCE_M, self.camera_distance_m * factor))
-        self._apply_camera()
 
     def _add_ground(self):
         maker = CardMaker("ground")
@@ -199,15 +200,23 @@ class LiveViewer(ShowBase):
             relief=DGG.RAISED, borderWidth=(0.008, 0.008),
             pressEffect=1, command=self.start, pos=(0.0, 0.0, 0.31),
         )
+        self.reset_button = DirectButton(
+            parent=self.panel, text="RESET VIEW", text_scale=0.030,
+            text_fg=TEXT_PRIMARY, frameColor=(0.12, 0.24, 0.29, 1.0),
+            frameSize=(-0.255, 0.255, -0.048, 0.048),
+            relief=DGG.RAISED, borderWidth=(0.008, 0.008),
+            pressEffect=1, command=self._reset_camera, pos=(0.0, 0.0, 0.16),
+        )
         self.controls_label = DirectLabel(
-            parent=self.panel, frameColor=TRANSPARENT, text="CAMERA CONTROLS", text_align=TextNode.ACenter,
-            text_fg=TEXT_MUTED, text_scale=0.025, pos=(0.0, 0.0, 0.08),
+            parent=self.panel, frameColor=TRANSPARENT, text="CONTROLS", text_align=TextNode.ACenter,
+            text_fg=TEXT_MUTED, text_scale=0.025, pos=(0.0, 0.0, 0.03),
         )
         self.controls_hint = DirectLabel(
             parent=self.panel, frameColor=TRANSPARENT,
-            text="LEFT DRAG  ORBIT\nRIGHT DRAG  PAN\nWHEEL  ZOOM",
+            text="LEFT DRAG / ARROWS  ORBIT\nRIGHT DRAG / WASD  PAN\n"
+                 "WHEEL  ZOOM\nSPACE  START",
             text_align=TextNode.ACenter, text_fg=TEXT_PRIMARY,
-            text_scale=0.028, text_wordwrap=18, pos=(0.0, 0.0, -0.06),
+            text_scale=0.028, text_wordwrap=22, pos=(0.0, 0.0, -0.05),
         )
 
     def _load_sphere(self):

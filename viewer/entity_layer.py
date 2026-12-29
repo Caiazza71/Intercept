@@ -38,13 +38,18 @@ class EntityLayer:
             if node is None:
                 node = self._nodes[entity_id] = self._create_node(entity)
             node.setPos(*entity["position_m"])
+            self._refresh_drop_line(node, entity)
             self._refresh_velocity(node, entity.get("velocity_m_s", (0.0, 0.0, 0.0)))
         for entity_id in set(self._nodes) - received_ids:
             self._nodes.pop(entity_id).removeNode()
 
+    @staticmethod
+    def _color(entity):
+        return ENTITY_COLORS.get(entity.get("designation"), DEFAULT_ENTITY_COLOR)
+
     def _create_node(self, entity):
         node = self.root.attachNewNode("entity-{}".format(entity["id"]))
-        color = ENTITY_COLORS.get(entity.get("designation"), DEFAULT_ENTITY_COLOR)
+        color = self._color(entity)
         marker = self._load_sphere()
         marker.reparentTo(node)
         marker.setScale(ENTITY_RADIUS_M)
@@ -58,6 +63,17 @@ class EntityLayer:
         label_path.setScale(14.0)
         label_path.setBillboardPointEye()
         return node
+
+    def _refresh_drop_line(self, entity_node, entity):
+        """Connect the marker to the ground so altitude is readable."""
+        previous = entity_node.find("drop-line")
+        if not previous.isEmpty():
+            previous.removeNode()
+        line = LineSegs("drop-line")
+        line.setColor(*self._color(entity))
+        line.moveTo(0.0, 0.0, 0.0)
+        line.drawTo(0.0, 0.0, -entity["position_m"][2])
+        entity_node.attachNewNode(line.create())
 
     def _refresh_velocity(self, entity_node, velocity_m_s):
         previous = entity_node.find("velocity")

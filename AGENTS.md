@@ -69,6 +69,7 @@ simhost/
 viewer/
   app.py                     Legacy Tk implementation; launches Panda3D.
   panda3d_live.py            Current Panda3D live-viewer baseline.
+  orbit_camera.py            UI-neutral orbit/pan/zoom camera math.
   live_connection.py         UI-neutral live host socket and record queue.
   entity_layer.py            Panda3D entity markers, labels, velocity vectors.
   sensor_layer.py            Panda3D sensor-range spheres.
@@ -333,7 +334,9 @@ regression coverage.
 - Connect Live and Start controls;
 - dynamic entity markers, labels, and velocity vectors;
 - dynamic static-sensor and entity-local sensor-range visualization;
-- mission route, waypoint, and objective rendering (`MissionOverlay`);
+- mission route, waypoint, objective, and altitude-plane rendering;
+- entity drop lines, fixed-sensor range labels, keyboard camera controls, and
+  Reset View;
 - entity and sensor rendering driven by `MISSION.entities`, `MISSION.sensors`,
   and `STATE.entities` loops rather than pursuer/target field names.
 
@@ -343,6 +346,9 @@ simulation orchestration is complete.
 
 The prior Open3D prototype files are retained under `viewer/open3d Deprecated/`
 for historical reference. Do not delete them without explicit user approval.
+
+The legacy Tk viewer is reference only and is not used going forward. It may keep
+the old pursuer/target field names.
 
 ### Recommended Restoration Order
 
@@ -354,7 +360,7 @@ Add only one visual/control feature at a time and manually test after each:
 4. Add scenario file chooser / `LOAD_SCENARIO`.
 5. Restore replay CSV loading and stepping through a UI-neutral session model.
 6. Restore timeline, playback speed, and graph support.
-7. Restore keyboard camera controls and camera-state preservation.
+7. (Done) Keyboard camera controls and reset view.
 8. Remove/retire Tk only after parity and regression coverage.
 
 ## Testing Guidance
