@@ -12,6 +12,8 @@ resulting telemetry visible. The goal is to be able to build intuition by changi
 
 ## Screenshots
 
+### Panda3D Viewer (current)
+
 The Panda3D viewer, showing the control panel, mission route, and objective:
 
 ![Panda3D viewer with control panel](resources/screenshots/panda3d-viewer.png)
@@ -19,6 +21,20 @@ The Panda3D viewer, showing the control panel, mission route, and objective:
 A closer look at the scene in the preset waypoint scenario:
 
 ![Waypoint route and objective](resources/screenshots/waypoint-route.png)
+
+### Tk Viewer (legacy, reference only)
+
+Live mode:
+
+![Tk viewer in live mode](resources/screenshots/tk-live.png)
+
+Replay mode, with playback controls and a timeline:
+
+![Tk viewer in replay mode](resources/screenshots/tk-replay.png)
+
+Replay graphs, with a cursor linked to the timeline:
+
+![Tk replay graphs](resources/screenshots/tk-graphs.png)
 
 ## AI Agent Usage and Contributions
 Firstly, **AI Agents have been, and will continue to be used when working on this project**
