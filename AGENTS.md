@@ -69,6 +69,9 @@ simhost/
 viewer/
   app.py                     Legacy Tk implementation; launches Panda3D.
   panda3d_live.py            Current Panda3D live-viewer baseline.
+  live_connection.py         UI-neutral live host socket and record queue.
+  entity_layer.py            Panda3D entity markers, labels, velocity vectors.
+  sensor_layer.py            Panda3D sensor-range spheres.
   mission_overlay.py         Panda3D route/objective rendering from MISSION.
   session.py                 UI-neutral live/replay session state.
   open3d Deprecated/         Superseded Open3D prototypes; retain for reference.

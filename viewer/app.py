@@ -337,6 +337,8 @@ class Viewer3D(tk.Tk):
         def receive():
             try:
                 sock = socket.create_connection(("127.0.0.1", 50202), timeout=3)
+                # The timeout is for connecting only; a paused host sends nothing.
+                sock.settimeout(None)
                 self.live_socket = sock
                 with sock.makefile("r") as stream:
                     for line in stream:
