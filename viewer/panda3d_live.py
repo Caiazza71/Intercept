@@ -11,6 +11,8 @@ from panda3d.core import (CardMaker, LineSegs, MouseButton, Point2, Point3, Text
                           TransparencyAttrib, Vec3)
 from direct.task import Task
 
+from viewer.mission_overlay import MissionOverlay
+
 
 ENTITY_COLORS = {
     "friendly": (0.30, 0.75, 1.00, 1.0),
@@ -54,6 +56,7 @@ class LiveViewer(ShowBase):
         self._apply_camera()
         self._add_ground()
         self._add_axes()
+        self.mission_overlay = MissionOverlay(self.render)
         self._add_controls()
         self.taskMgr.add(self._consume_records, "consume-observer-records")
         self.taskMgr.add(self._update_camera_drag, "update-camera-drag")
@@ -235,6 +238,8 @@ class LiveViewer(ShowBase):
     def _receive(self):
         try:
             connection = socket.create_connection((self.host, self.port), timeout=3)
+            # The timeout is for connecting only; a paused host sends nothing.
+            connection.settimeout(None)
             self.connection = connection
             with connection.makefile("r") as stream:
                 for line in stream:
@@ -263,6 +268,7 @@ class LiveViewer(ShowBase):
                 sensor["id"]: sensor for sensor in record.get("sensors", ())
             }
             self._refresh_sensor_nodes()
+            self.mission_overlay.apply_mission(record)
         elif record_type == "STATE":
             self._refresh_entities(record.get("entities", ()))
             self._refresh_sensor_positions()
