@@ -10,6 +10,16 @@ Rather than treating a guidance law as a black box, a scenario can
 make its target path, sensor error, observation delay, vehicle limits, and
 resulting telemetry visible. The goal is to be able to build intuition by changing parameters and observing why the behavior changes.
 
+## Screenshots
+
+The Panda3D viewer, showing the control panel, mission route, and objective:
+
+![Panda3D viewer with control panel](resources/screenshots/panda3d-viewer.png)
+
+A closer look at the scene in the preset waypoint scenario:
+
+![Waypoint route and objective](resources/screenshots/waypoint-route.png)
+
 ## AI Agent Usage and Contributions
 Firstly, **AI Agents have been, and will continue to be used when working on this project**
 

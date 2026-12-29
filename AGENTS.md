@@ -80,6 +80,9 @@ viewer/
 tests/
   Unit, host, replay, sensor, controller, camera, and viewer coverage.
 
+resources/screenshots/
+  Viewer screenshots used by README.md.
+
 runs/
   Generated telemetry CSVs and adjacent JSON metadata. Do not treat as source.
 ```
